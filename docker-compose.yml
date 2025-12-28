@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  # Oracle Database
+  oracle:
+    image: container-registry.oracle.com/database/express:21.3.0-xe
+    container_name: oracle-db
+    ports:
+      - "1521:1521"
+      - "5500:5500"
+    environment:
+      - ORACLE_PWD=OraclePassword123
+      - ORACLE_CHARACTERSET=AL32UTF8
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+      - ./enable-archivelog.sql:/opt/oracle/scripts/startup/01_enable_archivelog.sql
+      - ./setup-oracle-complete.sql:/opt/oracle/scripts/startup/02_setup_oracle_complete.sql
+    healthcheck:
+      test: ["CMD", "sqlplus", "-S", "sys/OraclePassword123@localhost:1521/XE as sysdba", "@/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    container_name: elasticsearch
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  elasticsearch-setup:
+    image: curlimages/curl:latest
+    container_name: elasticsearch-setup
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    command: >
+      sh -c "
+      curl -X PUT 'http://elasticsearch:9200/orders' -H 'Content-Type: application/json' -d '{
+        \"settings\": {
+          \"number_of_shards\": 1,
+          \"number_of_replicas\": 0
+        },
+        \"mappings\": {
+          \"properties\": {
+            \"id\": {\"type\": \"text\"},
+            \"customerId\": {\"type\": \"text\"},
+            \"productId\": {\"type\": \"text\"},
+            \"quantity\": {\"type\": \"integer\"},
+            \"createdAt\": {\"type\": \"date\"},
+            \"updatedAt\": {\"type\": \"date\"},
+            \"totalAmount\": {\"type\": \"double\"},
+            \"state\": {\"type\": \"keyword\"}
+          }
+        }
+      }'
+      "
+    restart: on-failure
+
+volumes:
+  oracle-data:
+  elasticsearch-data:
+
+networks:
+  default:
+    name: order-management-network
