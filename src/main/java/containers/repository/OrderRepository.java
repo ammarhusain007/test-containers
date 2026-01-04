@@ -34,15 +34,34 @@ public class OrderRepository {
             )
             """;
 
+        String enableSupplementalLoggingSql =
+            "ALTER TABLE orders ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS";
+
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
-            stmt.execute(createTableSql);
-            logger.info("Orders table created successfully");
-        } catch (SQLException e) {
-            if (e.getErrorCode() == 955) { // ORA-00955: name is already used by an existing object
-                logger.info("Orders table already exists");
-            } else {
-                throw e;
+
+            try {
+                stmt.execute(createTableSql);
+                logger.info("Orders table created successfully");
+            } catch (SQLException e) {
+                if (e.getErrorCode() == 955) { // ORA-00955: name is already used by an existing object
+                    logger.info("Orders table already exists");
+                } else {
+                    throw e;
+                }
+            }
+
+            // Enable supplemental logging for CDC (Debezium)
+            try {
+                stmt.execute(enableSupplementalLoggingSql);
+                logger.info("Supplemental logging enabled for orders table");
+            } catch (SQLException e) {
+                // ORA-32588: supplemental logging attribute already exists
+                if (e.getErrorCode() == 32588) {
+                    logger.info("Supplemental logging already enabled for orders table");
+                } else {
+                    logger.warn("Failed to enable supplemental logging: {}", e.getMessage());
+                }
             }
         }
     }

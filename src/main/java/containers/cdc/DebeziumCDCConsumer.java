@@ -52,7 +52,8 @@ public class DebeziumCDCConsumer {
                 .with("database.port", props.getProperty("debezium.db.port", "1521"))
                 .with("database.user", props.getProperty("debezium.db.username"))
                 .with("database.password", props.getProperty("debezium.db.password"))
-                .with("database.dbname", props.getProperty("debezium.db.name"))
+                .with("database.dbname", "XE")  // Connect to CDB for LogMiner
+                .with("database.pdb.name", props.getProperty("debezium.db.name"))  // Monitor PDB
                 .with("database.server.name", props.getProperty("debezium.server.name", "oracledb"))
                 .with("table.include.list", props.getProperty("debezium.table.include", ".*\\.ORDERS"))
                 .with("database.history", "io.debezium.relational.history.FileDatabaseHistory")
@@ -80,10 +81,19 @@ public class DebeziumCDCConsumer {
         }
 
         Struct value = (Struct) record.value();
+
+        // Check if this is a snapshot or streaming event
+        // Snapshot events may have different structure
+        if (value.schema().field("op") == null) {
+            logger.debug("Received event without 'op' field (likely snapshot metadata), skipping");
+            return;
+        }
+
         String operation = value.getString("op");
 
         try {
             switch (operation) {
+                case "r": // READ (snapshot)
                 case "c": // CREATE
                 case "u": // UPDATE
                     Struct after = value.getStruct("after");
@@ -94,8 +104,12 @@ public class DebeziumCDCConsumer {
                     }
                     break;
                 case "d": // DELETE
-                    // Handle delete if needed
-                    logger.info("Delete operation detected");
+                    Struct before = value.getStruct("before");
+                    if (before != null) {
+                        String orderId = before.getString("ID");
+                        logger.info("Delete operation detected for order {}", orderId);
+                        // You can delete from Elasticsearch here if needed
+                    }
                     break;
                 default:
                     logger.debug("Unhandled operation: {}", operation);

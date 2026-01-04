@@ -61,8 +61,7 @@ ALTER DATABASE ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS;
 -- Connect as orderuser and create table
 -- The application will create the table automatically, but you can create it manually:
 
-/*
-CREATE TABLE orders (
+CREATE TABLE orderuser.orders (
     id VARCHAR2(255) PRIMARY KEY,
     customer_id VARCHAR2(255) NOT NULL,
     product_id VARCHAR2(255) NOT NULL,
@@ -73,14 +72,13 @@ CREATE TABLE orders (
     updated_at TIMESTAMP NOT NULL
 );
 
--- Enable supplemental logging for the orders table
-ALTER TABLE orders ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS;
+-- Enable supplemental logging for the orders table (REQUIRED for Debezium CDC)
+ALTER TABLE orderuser.orders ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS;
 
 -- Create indexes for better query performance
-CREATE INDEX idx_orders_customer_id ON orders(customer_id);
-CREATE INDEX idx_orders_state ON orders(state);
-CREATE INDEX idx_orders_created_at ON orders(created_at);
-*/
+CREATE INDEX idx_orders_customer_id ON orderuser.orders(customer_id);
+CREATE INDEX idx_orders_state ON orderuser.orders(state);
+CREATE INDEX idx_orders_created_at ON orderuser.orders(created_at);
 
 -- Sample data (optional)
 /*
