@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.Map;
 public class OrderSearchService {
     private static final Logger logger = LoggerFactory.getLogger(OrderSearchService.class);
     private static final String INDEX_NAME = "orders";
+    private static final DateTimeFormatter ES_DATE_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private final ElasticsearchClient client;
 
     public OrderSearchService(ElasticsearchClient client) {
@@ -35,8 +37,14 @@ public class OrderSearchService {
         document.put("quantity", order.getQuantity());
         document.put("totalAmount", order.getTotalAmount());
         document.put("state", order.getState().name());
-        document.put("createdAt", order.getCreatedAt().toString());
-        document.put("updatedAt", order.getUpdatedAt().toString());
+
+        // Format dates properly for Elasticsearch
+        if (order.getCreatedAt() != null) {
+            document.put("createdAt", order.getCreatedAt().format(ES_DATE_FORMATTER));
+        }
+        if (order.getUpdatedAt() != null) {
+            document.put("updatedAt", order.getUpdatedAt().format(ES_DATE_FORMATTER));
+        }
 
         IndexRequest<Map<String, Object>> request = IndexRequest.of(i -> i
                 .index(INDEX_NAME)
@@ -45,7 +53,10 @@ public class OrderSearchService {
         );
 
         client.index(request);
-        logger.info("Order indexed in Elasticsearch: {}", order.getId());
+        logger.info("Order indexed in Elasticsearch: {} with dates createdAt={}, updatedAt={}",
+                    order.getId(),
+                    order.getCreatedAt() != null ? order.getCreatedAt().format(ES_DATE_FORMATTER) : "null",
+                    order.getUpdatedAt() != null ? order.getUpdatedAt().format(ES_DATE_FORMATTER) : "null");
     }
 
     public List<Order> searchByState(OrderState state) throws IOException {
@@ -95,8 +106,18 @@ public class OrderSearchService {
                 order.setQuantity(((Number) source.get("quantity")).intValue());
                 order.setTotalAmount(((Number) source.get("totalAmount")).doubleValue());
                 order.setState(OrderState.valueOf((String) source.get("state")));
-                order.setCreatedAt(LocalDateTime.parse((String) source.get("createdAt")));
-                order.setUpdatedAt(LocalDateTime.parse((String) source.get("updatedAt")));
+
+                // Parse dates using the same formatter
+                String createdAtStr = (String) source.get("createdAt");
+                if (createdAtStr != null) {
+                    order.setCreatedAt(LocalDateTime.parse(createdAtStr, ES_DATE_FORMATTER));
+                }
+
+                String updatedAtStr = (String) source.get("updatedAt");
+                if (updatedAtStr != null) {
+                    order.setUpdatedAt(LocalDateTime.parse(updatedAtStr, ES_DATE_FORMATTER));
+                }
+
                 orders.add(order);
             }
         }

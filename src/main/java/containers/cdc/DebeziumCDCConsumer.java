@@ -126,6 +126,11 @@ public class DebeziumCDCConsumer {
             String fieldName = field.name();
             Object value = struct.get(field);
 
+            // Debug logging for timestamp fields
+            if ((fieldName.equals("CREATED_AT") || fieldName.equals("UPDATED_AT")) && value != null) {
+                logger.debug("Timestamp field {}: value={}, type={}", fieldName, value, value.getClass().getName());
+            }
+
             switch (fieldName.toUpperCase()) {
                 case "ID":
                     order.setId(value != null ? value.toString() : null);
@@ -162,10 +167,25 @@ public class DebeziumCDCConsumer {
     }
 
     private LocalDateTime parseTimestamp(Object value) {
-        if (value instanceof Long) {
-            return LocalDateTime.ofEpochSecond((Long) value / 1000, 0, java.time.ZoneOffset.UTC);
-        } else if (value instanceof String) {
-            return LocalDateTime.parse((String) value, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+        try {
+            if (value instanceof Long) {
+                // Debezium sends Oracle TIMESTAMP as microseconds since epoch
+                long microseconds = (Long) value;
+                long seconds = microseconds / 1_000_000;
+                int nanos = (int) ((microseconds % 1_000_000) * 1000);
+                return LocalDateTime.ofEpochSecond(seconds, nanos, java.time.ZoneOffset.UTC);
+            } else if (value instanceof Integer) {
+                // Handle as seconds
+                return LocalDateTime.ofEpochSecond(((Integer) value).longValue(), 0, java.time.ZoneOffset.UTC);
+            } else if (value instanceof String) {
+                // Try to parse ISO format
+                String strValue = (String) value;
+                if (strValue.contains("T")) {
+                    return LocalDateTime.parse(strValue, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+                }
+            }
+        } catch (Exception e) {
+            logger.error("Failed to parse timestamp value: {} (type: {})", value, value.getClass().getName(), e);
         }
         return LocalDateTime.now();
     }
