@@ -13,5 +13,9 @@
             <AppenderRef ref="Console"/>
             <AppenderRef ref="MyFile"/>
         </Root>
+        <Logger name="containers" level="debug" additivity="false">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="MyFile"/>
+        </Logger>
     </Loggers>
 </Configuration>

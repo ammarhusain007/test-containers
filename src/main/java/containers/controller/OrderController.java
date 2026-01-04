@@ -153,31 +153,89 @@ public class OrderController {
         }
     }
 
-    private void handleSearchOrders(HttpServerExchange exchange) throws Exception {
-        String queryParams = exchange.getQueryString();
-        List<Order> results;
-
-        if (queryParams.contains("state=")) {
-            String state = extractParam(queryParams, "state");
-            results = searchService.searchByState(OrderState.valueOf(state));
-        } else if (queryParams.contains("customerId=")) {
-            String customerId = extractParam(queryParams, "customerId");
-            results = searchService.searchByCustomerId(customerId);
-        } else {
-            results = searchService.searchAll();
+    private void handleSearchOrders(HttpServerExchange exchange) {
+        if (exchange.isInIoThread()) {
+            exchange.dispatch(() -> {
+                try {
+                    handleSearchOrders(exchange);
+                } catch (Exception e) {
+                    logger.error("Error in dispatched search handler", e);
+                    sendResponse(exchange, StatusCodes.INTERNAL_SERVER_ERROR,
+                            "{\"error\":\"Internal server error: " + e.getMessage() + "\"}");
+                }
+            });
+            return;
         }
 
-        sendResponse(exchange, StatusCodes.OK, gson.toJson(results));
+        try {
+            String queryParams = exchange.getQueryString();
+            logger.info("Search request received with query params: '{}'", queryParams);
+
+            if (queryParams == null || queryParams.isEmpty()) {
+                logger.info("No query params, searching all orders");
+                List<Order> results = searchService.searchAll();
+                logger.info("Returning {} orders", results.size());
+                sendResponse(exchange, StatusCodes.OK, gson.toJson(results));
+                return;
+            }
+
+            List<Order> results;
+
+            if (queryParams.contains("state=")) {
+                String state = extractParam(queryParams, "state");
+                logger.info("Extracted state parameter: '{}'", state);
+                if (state != null && !state.isEmpty()) {
+                    try {
+                        OrderState orderState = OrderState.valueOf(state.toUpperCase());
+                        logger.info("Searching for orders with state: {}", orderState);
+                        results = searchService.searchByState(orderState);
+                    } catch (IllegalArgumentException e) {
+                        logger.error("Invalid state value: {}", state, e);
+                        sendResponse(exchange, StatusCodes.BAD_REQUEST,
+                                "{\"error\":\"Invalid state: " + state + "\"}");
+                        return;
+                    }
+                } else {
+                    sendResponse(exchange, StatusCodes.BAD_REQUEST,
+                            "{\"error\":\"State parameter is empty\"}");
+                    return;
+                }
+            } else if (queryParams.contains("customerId=")) {
+                String customerId = extractParam(queryParams, "customerId");
+                logger.info("Extracted customerId parameter: '{}'", customerId);
+                results = searchService.searchByCustomerId(customerId);
+            } else {
+                logger.info("No matching query params, searching all orders");
+                results = searchService.searchAll();
+            }
+
+            logger.info("Returning {} orders", results.size());
+            sendResponse(exchange, StatusCodes.OK, gson.toJson(results));
+
+        } catch (Exception e) {
+            logger.error("Error handling search request", e);
+            sendResponse(exchange, StatusCodes.INTERNAL_SERVER_ERROR,
+                    "{\"error\":\"Internal server error: " + e.getMessage() + "\"}");
+        }
     }
 
     private String extractParam(String queryString, String paramName) {
+        if (queryString == null || queryString.isEmpty()) {
+            logger.warn("Query string is null or empty");
+            return null;
+        }
+
+        logger.debug("Extracting param '{}' from query string: '{}'", paramName, queryString);
         String[] params = queryString.split("&");
         for (String param : params) {
-            String[] keyValue = param.split("=");
+            String[] keyValue = param.split("=", 2); // Limit to 2 parts
             if (keyValue.length == 2 && keyValue[0].equals(paramName)) {
-                return keyValue[1];
+                String value = keyValue[1];
+                logger.debug("Found param '{}' with value: '{}'", paramName, value);
+                return value;
             }
         }
+        logger.debug("Param '{}' not found in query string", paramName);
         return null;
     }
 

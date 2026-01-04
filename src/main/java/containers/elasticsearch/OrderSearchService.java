@@ -60,25 +60,55 @@ public class OrderSearchService {
     }
 
     public List<Order> searchByState(OrderState state) throws IOException {
+        logger.info("Searching for orders with state: {}", state.name());
+
+        // Try keyword field first (exact match), then fallback to match query
         Query query = Query.of(q -> q
-                .term(t -> t
-                        .field("state")
-                        .value(state.name())
+                .bool(b -> b
+                        .should(s -> s
+                                .term(t -> t
+                                        .field("state.keyword")  // Use keyword subfield for exact match
+                                        .value(state.name())
+                                )
+                        )
+                        .should(s -> s
+                                .match(m -> m
+                                        .field("state")  // Fallback to analyzed field
+                                        .query(state.name())
+                                )
+                        )
+                        .minimumShouldMatch("1")
                 )
         );
 
-        return executeSearch(query);
+        logger.debug("Built query for state search: {}", query.toString());
+        List<Order> results = executeSearch(query);
+        logger.info("Search by state '{}' returned {} results", state.name(), results.size());
+        return results;
     }
 
     public List<Order> searchByCustomerId(String customerId) throws IOException {
         Query query = Query.of(q -> q
-                .term(t -> t
-                        .field("customerId")
-                        .value(customerId)
+                .bool(b -> b
+                        .should(s -> s
+                                .term(t -> t
+                                        .field("customerId.keyword")  // Use keyword subfield
+                                        .value(customerId)
+                                )
+                        )
+                        .should(s -> s
+                                .term(t -> t
+                                        .field("customerId")  // Fallback to original field
+                                        .value(customerId)
+                                )
+                        )
+                        .minimumShouldMatch("1")
                 )
         );
 
-        return executeSearch(query);
+        List<Order> results = executeSearch(query);
+        logger.info("Search by customerId '{}' returned {} results", customerId, results.size());
+        return results;
     }
 
     public List<Order> searchAll() throws IOException {
@@ -93,19 +123,30 @@ public class OrderSearchService {
                 .size(100)
         );
 
+        logger.debug("Executing search on index: {}", INDEX_NAME);
         SearchResponse<Map> response = client.search(request, Map.class);
+
+        long totalHits = response.hits().total().value();
+        logger.info("Elasticsearch returned {} total hits", totalHits);
+
         List<Order> orders = new ArrayList<>();
 
         for (Hit<Map> hit : response.hits().hits()) {
+            logger.debug("Processing hit with id: {}, score: {}", hit.id(), hit.score());
             Map<String, Object> source = hit.source();
             if (source != null) {
+                logger.debug("Hit source: {}", source);
+
                 Order order = new Order();
                 order.setId((String) source.get("id"));
                 order.setCustomerId((String) source.get("customerId"));
                 order.setProductId((String) source.get("productId"));
                 order.setQuantity(((Number) source.get("quantity")).intValue());
                 order.setTotalAmount(((Number) source.get("totalAmount")).doubleValue());
-                order.setState(OrderState.valueOf((String) source.get("state")));
+
+                String stateValue = (String) source.get("state");
+                logger.debug("State value from Elasticsearch: '{}'", stateValue);
+                order.setState(OrderState.valueOf(stateValue));
 
                 // Parse dates using the same formatter
                 String createdAtStr = (String) source.get("createdAt");
@@ -119,10 +160,13 @@ public class OrderSearchService {
                 }
 
                 orders.add(order);
+                logger.debug("Successfully added order {} to results", order.getId());
+            } else {
+                logger.warn("Hit with id {} has null source", hit.id());
             }
         }
 
-        logger.info("Search returned {} orders", orders.size());
+        logger.info("Search returned {} orders after processing", orders.size());
         return orders;
     }
 }
