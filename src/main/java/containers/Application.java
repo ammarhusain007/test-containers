@@ -24,8 +24,8 @@ public class Application {
         try {
             // Load configuration
             Properties config = loadConfig();
-            String host = config.getProperty("server.host", "localhost");
-            int port = Integer.parseInt(config.getProperty("server.port", "8080"));
+            String host = getConfigValue(config, "server.host", "SERVER_HOST", "localhost");
+            int port = Integer.parseInt(getConfigValue(config, "server.port", "SERVER_PORT", "8080"));
 
             // Initialize DataSource
             DataSource dataSource = DataSourceProvider.getDataSource();
@@ -87,6 +87,17 @@ public class Application {
             props.load(input);
         }
         return props;
+    }
+
+    /**
+     * Gets a configuration value with environment variable override support.
+     */
+    private static String getConfigValue(Properties props, String propKey, String envKey, String defaultValue) {
+        String envValue = System.getenv(envKey);
+        if (envValue != null && !envValue.isEmpty()) {
+            return envValue;
+        }
+        return props.getProperty(propKey, defaultValue);
     }
 }
 

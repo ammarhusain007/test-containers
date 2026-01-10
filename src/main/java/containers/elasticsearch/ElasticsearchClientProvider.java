@@ -69,9 +69,20 @@ public class ElasticsearchClientProvider {
         return props;
     }
 
+    /**
+     * Gets a configuration value with environment variable override support.
+     */
+    private static String getConfigValue(Properties props, String propKey, String envKey, String defaultValue) {
+        String envValue = System.getenv(envKey);
+        if (envValue != null && !envValue.isEmpty()) {
+            return envValue;
+        }
+        return props.getProperty(propKey, defaultValue);
+    }
+
     private static void initializeClient(Properties props) {
-        String host = props.getProperty("elasticsearch.host", "localhost");
-        int port = Integer.parseInt(props.getProperty("elasticsearch.port", "9200"));
+        String host = getConfigValue(props, "elasticsearch.host", "ELASTICSEARCH_HOST", "localhost");
+        int port = Integer.parseInt(getConfigValue(props, "elasticsearch.port", "ELASTICSEARCH_PORT", "9200"));
         String scheme = props.getProperty("elasticsearch.scheme", "http");
 
         // Build REST client with configuration

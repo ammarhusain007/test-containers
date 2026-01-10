@@ -89,6 +89,18 @@ public class DataSourceProvider {
     }
 
     /**
+     * Gets a configuration value with environment variable override support.
+     * Environment variables take precedence over properties file values.
+     */
+    private static String getConfigValue(Properties props, String propKey, String envKey, String defaultValue) {
+        String envValue = System.getenv(envKey);
+        if (envValue != null && !envValue.isEmpty()) {
+            return envValue;
+        }
+        return props.getProperty(propKey, defaultValue);
+    }
+
+    /**
      * Creates and configures HikariCP DataSource.
      *
      * @param props configuration properties
@@ -97,10 +109,10 @@ public class DataSourceProvider {
     private static HikariDataSource createDataSource(Properties props) {
         HikariConfig config = new HikariConfig();
 
-        // JDBC Configuration
-        config.setJdbcUrl(props.getProperty("db.url", DEFAULT_URL));
-        config.setUsername(props.getProperty("db.username", DEFAULT_USERNAME));
-        config.setPassword(props.getProperty("db.password", DEFAULT_PASSWORD));
+        // JDBC Configuration with environment variable override support
+        config.setJdbcUrl(getConfigValue(props, "db.url", "DB_URL", DEFAULT_URL));
+        config.setUsername(getConfigValue(props, "db.username", "DB_USERNAME", DEFAULT_USERNAME));
+        config.setPassword(getConfigValue(props, "db.password", "DB_PASSWORD", DEFAULT_PASSWORD));
         config.setDriverClassName(props.getProperty("db.driver", DEFAULT_DRIVER));
 
         // Pool Size Configuration
