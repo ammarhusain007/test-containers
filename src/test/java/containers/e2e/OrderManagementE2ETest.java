@@ -210,13 +210,13 @@ class OrderManagementE2ETest {
     @DisplayName("Create order via HTTP API")
     void testCreateOrderViaHttpApi() throws IOException, InterruptedException {
         String orderJson = """
-            {
-                "customerId": "CUST-001",
-                "productId": "PROD-001",
-                "quantity": 5,
-                "totalAmount": 149.99
-            }
-            """;
+                {
+                    "customerId": "CUST-001",
+                    "productId": "PROD-001",
+                    "quantity": 5,
+                    "totalAmount": 149.99
+                }
+                """;
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(serverBaseUrl + "/orders"))
@@ -273,7 +273,10 @@ class OrderManagementE2ETest {
     @Test
     @org.junit.jupiter.api.Order(6)
     @DisplayName("Get all orders via HTTP API")
-    void testGetAllOrdersViaHttpApi() throws IOException, InterruptedException {
+    void testGetAllOrdersViaHttpApi() throws IOException, InterruptedException, SQLException {
+        // Create a known order to ensure at least one exists
+        Order order = orderService.createOrder("CUST-ALL", "PROD-ALL", 2, 50.00);
+
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(serverBaseUrl + "/orders"))
                 .GET()
@@ -282,7 +285,29 @@ class OrderManagementE2ETest {
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.body()).startsWith("[");
+
+        String body = response.body();
+        assertThat(body).startsWith("[");
+        assertThat(body).endsWith("]");
+
+        // Parse JSON array and verify contents
+        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
+        List<Order> orders = mapper.readValue(body,
+                mapper.getTypeFactory().constructCollectionType(List.class, Order.class));
+
+        assertThat(orders).isNotEmpty();
+        assertThat(orders.size()).isGreaterThanOrEqualTo(1);
+
+        // Verify the created order is in the list
+        Optional<Order> foundOrder = orders.stream()
+                .filter(o -> o.getId().equals(order.getId()))
+                .findFirst();
+        assertThat(foundOrder).isPresent();
+        assertThat(foundOrder.get().getCustomerId()).isEqualTo("CUST-ALL");
+        assertThat(foundOrder.get().getProductId()).isEqualTo("PROD-ALL");
+        assertThat(foundOrder.get().getQuantity()).isEqualTo(2);
+        assertThat(foundOrder.get().getTotalAmount()).isEqualTo(50.00);
     }
 
     @Test
@@ -317,7 +342,6 @@ class OrderManagementE2ETest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("success");
     }
-
 
 
     @Test
