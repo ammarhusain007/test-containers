@@ -40,7 +40,6 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * End-to-End Integration Tests using Testcontainers.
@@ -82,8 +81,6 @@ class OrderManagementE2ETest {
 
     @BeforeAll
     void setUp() throws Exception {
-        // Set API version system property for issue with Docker Engine ver. 29
-        System.setProperty("api.version", "1.44");
 
         // Setup Oracle DataSource
         dataSource = createDataSource();
