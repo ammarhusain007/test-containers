@@ -50,16 +50,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 2. Or pull from registry: docker pull your-registry/order-management-app:latest
  * 3. Set the image name via environment variable or update the constant below
  *
- * Environment variable: APP_DOCKER_IMAGE (default: order-management-app:latest)
+ * Environment variable: APP_DOCKER_IMAGE (default: test-containers:1.0)
+ * System property: app.image.name (used by Maven failsafe plugin)
  */
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class OrderManagementPrebuiltImageE2ETest {
+class OrderManagementE2EBlackboxTest {
 
-    // Configure via environment variable or use default
-    private static final String APP_IMAGE = System.getenv().getOrDefault(
-            "APP_DOCKER_IMAGE", "order-management-app:latest");
+    // Configure via system property (Maven), environment variable, or use default
+    private static final String APP_IMAGE = System.getProperty("app.image.name",
+            System.getenv().getOrDefault("APP_DOCKER_IMAGE", "test-containers:1.0"));
 
     private static final DockerImageName ELASTICSEARCH_IMAGE =
             DockerImageName.parse("docker.elastic.co/elasticsearch/elasticsearch:8.17.0");

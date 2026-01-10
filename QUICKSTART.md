@@ -55,8 +55,23 @@ elasticsearch.port=9200
 ## Step 5: Build the Project
 
 ```powershell
-mvn clean package
+# Quick build (skip tests)
+mvn clean package -DskipTests
+
+# Full build with all tests
+mvn clean verify
 ```
+
+### Build Pipeline Steps
+
+When running `mvn verify`, the following steps execute:
+
+1. **Compile** - Compile source code
+2. **Unit Tests** - Run unit tests (excludes e2e)
+3. **E2E Tests** - Run Testcontainers E2E tests
+4. **Package** - Create JAR and copy dependencies
+5. **Docker Build** - Build `test-containers:1.0` image
+6. **Image Tests** - Run E2E tests on Docker image
 
 ## Step 6: Run the Application
 
@@ -64,10 +79,22 @@ mvn clean package
 mvn exec:java -Dexec.mainClass="containers.Application"
 ```
 
-Or run the JAR directly:
+Or run the JAR directly (Windows):
 
 ```powershell
-java -jar target/test-containers-1.0-SNAPSHOT.jar
+java -cp "target/test-containers-1.0.jar;target/dependency/*" containers.Application
+```
+
+Or run via Docker (after build):
+
+```powershell
+docker run -p 8080:8080 `
+  -e DB_URL=jdbc:oracle:thin:@//host.docker.internal:1521/XEPDB1 `
+  -e DB_USERNAME=orderuser `
+  -e DB_PASSWORD=orderpass `
+  -e ELASTICSEARCH_HOST=host.docker.internal `
+  -e ELASTICSEARCH_PORT=9200 `
+  test-containers:1.0
 ```
 
 You should see:

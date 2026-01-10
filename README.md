@@ -64,12 +64,46 @@ Update `src/main/resources/application.properties`:
 
 ## Build and Run
 
+### Quick Build (Skip Tests)
 ```bash
-# Build the project
-mvn clean package
+# Build the project without running tests
+mvn clean package -DskipTests
+```
 
-# Run the application
+### Full Build with 5-Step Pipeline
+
+The project uses a comprehensive build pipeline:
+
+| Step | Phase                 | Description                                      |
+|------|-----------------------|--------------------------------------------------|
+| 1    | `compile`             | Compile source code                              |
+| 2    | `test`                | Execute unit tests (excludes e2e tests)          |
+| 3    | `test`                | Execute E2E tests with Testcontainers            |
+| 4    | `pre-integration-test`| Build Docker image (`test-containers:1.0`)       |
+| 5    | `integration-test`    | Execute E2E tests on the built Docker image      |
+
+```bash
+# Run complete build pipeline with all tests
+mvn clean verify
+
+# Run up to unit tests only
+mvn clean test -Dtest=!**/e2e/**
+
+# Run up to E2E tests (without image tests)
+mvn clean test
+
+# Build Docker image and run image tests
+mvn clean verify
+```
+
+### Run the Application
+
+```bash
+# Run using Maven
 mvn exec:java -Dexec.mainClass="containers.Application"
+
+# Or run the JAR directly (after build)
+java -cp "target/test-containers-1.0.jar;target/dependency/*" containers.Application
 ```
 
 
@@ -95,6 +129,36 @@ mvn exec:java -Dexec.mainClass="containers.Application"
 6. Search queries hit Elasticsearch instead of Oracle
 
 ## Testing
+
+### Test Types
+
+The project includes two types of E2E tests:
+
+1. **OrderManagementE2EWhiteBoxTest** - Tests the application services directly with Testcontainers
+   - Runs in `test` phase
+   - Uses Oracle and Elasticsearch containers
+   - Tests service layer, repository, and HTTP API (**WhiteBox**)
+
+2. **OrderManagementE2EBlackboxTest** - Tests the packaged Docker image
+   - Runs in `integration-test` phase (after Docker image is built)
+   - Uses the built `test-containers:1.0` image
+   - Tests the complete containerized application (**BlackBox**)
+
+### Running Tests
+
+```bash
+# Run all tests (unit + E2E + image tests)
+mvn clean verify
+
+# Run only unit tests
+mvn clean test -Dtest=!**/e2e/**
+
+# Run E2E tests (excludes image tests)
+mvn clean test
+
+# Run image tests only (requires Docker image to exist)
+mvn failsafe:integration-test -Dit.test=OrderManagementE2EBlackboxTest
+```
 
 ### Example Test Flow
 

@@ -23,6 +23,15 @@ The E2E tests use Testcontainers to spin up real instances of:
 
 This ensures tests run against production-like environments without requiring pre-configured external services.
 
+### Two Test Variants
+
+| Test Class                       | Purpose                                        | Maven Phase        |
+|----------------------------------|------------------------------------------------|--------------------|
+| `OrderManagementE2EWhiteBoxTest` | Tests services directly with Testcontainers    | `test`             |
+| `OrderManagementE2EBlackboxTest` | Tests the built Docker image                   | `integration-test` |
+
+### Architecture: Source Code Tests
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    Test Environment                          │
@@ -37,6 +46,29 @@ This ensures tests run against production-like environments without requiring pr
 │         └───────────>│  Elasticsearch  │                    │
 │                      │  Container      │                    │
 │                      └─────────────────┘                    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Architecture: Docker Image Tests
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Test Environment                          │
+├─────────────────────────────────────────────────────────────┤
+│  ┌──────────────┐    ┌─────────────────┐    ┌────────────┐ │
+│  │   JUnit 5    │───>│  Application    │───>│  Oracle    │ │
+│  │   Tests      │    │  Container      │    │  Container │ │
+│  │   (HTTP)     │    │  (test-        │    └────────────┘ │
+│  └──────────────┘    │   containers:1.0)│                  │
+│                      └────────┬────────┘                   │
+│                               │                             │
+│                               ↓                             │
+│                      ┌─────────────────┐                    │
+│                      │  Elasticsearch  │                    │
+│                      │  Container      │                    │
+│                      └─────────────────┘                    │
+│                                                             │
+│                      [Shared Docker Network]                │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -62,6 +94,40 @@ Ensure Docker Desktop (Windows/Mac) or Docker Engine (Linux) is running with suf
 | Memory   | 4GB     | 8GB         |
 | CPUs     | 2       | 4           |
 | Disk     | 20GB    | 50GB        |
+
+### Tested Environment
+
+This project has been tested and verified on the following setup:
+
+| Component        | Version / Details                      |
+|------------------|----------------------------------------|
+| **OS**           | Windows 11 Pro (64-bit)                |
+| **Docker**       | Docker Desktop 4.55.x with WSL2 backend |
+| **WSL**          | WSL 2 (Windows Subsystem for Linux)    |
+| **Docker Engine**| 29.1.x                                 |
+
+#### Docker Desktop Configuration (Windows)
+
+1. **Enable WSL2 Backend:**
+   - Docker Desktop → Settings → General → "Use WSL 2 based engine" ✓
+
+2. **Resource Allocation:**
+   - Settings → Resources → WSL Integration → Enable for your distro
+   - Allocate at least 4GB RAM and 2 CPUs to WSL2
+
+3. **Verify Installation:**
+   ```powershell
+   # Check Docker version
+   docker --version
+
+   # Verify Docker is running
+   docker info
+
+   # Test container execution
+   docker run hello-world
+   ```
+
+> **Note:** On macOS, use Docker Desktop with the default virtualization. On Linux, use Docker Engine installed natively.
 
 ---
 
@@ -116,6 +182,36 @@ The following Testcontainers dependencies are required in `pom.xml`:
     <version>3.27.3</version>
     <scope>test</scope>
 </dependency>
+```
+
+### Maven Plugins for Build Pipeline
+
+The following plugins are configured in `pom.xml` to support the test pipeline:
+
+```xml
+<!-- Unit Tests + E2E Tests on Source Code -->
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-surefire-plugin</artifactId>
+    <version>3.5.2</version>
+    <!-- Runs unit tests and OrderManagementE2ETest in 'test' phase -->
+</plugin>
+
+<!-- E2E Tests on Docker Image -->
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-failsafe-plugin</artifactId>
+    <version>3.5.2</version>
+    <!-- Runs OrderManagementPrebuiltImageE2ETest in 'integration-test' phase -->
+</plugin>
+
+<!-- Docker Image Build -->
+<plugin>
+    <groupId>io.fabric8</groupId>
+    <artifactId>docker-maven-plugin</artifactId>
+    <version>0.45.1</version>
+    <!-- Builds test-containers:1.0 image in 'pre-integration-test' phase -->
+</plugin>
 ```
 
 ---
@@ -204,11 +300,35 @@ static ElasticsearchContainer elasticsearchContainer = new ElasticsearchContaine
 
 ## Running Tests
 
+### Build Pipeline Overview
+
+The project uses a 5-step Maven build pipeline:
+
+| Step | Maven Phase           | Plugin              | Description                                    |
+|------|-----------------------|---------------------|------------------------------------------------|
+| 1    | `compile`             | compiler            | Compile source code                            |
+| 2    | `test`                | surefire            | Execute unit tests (excludes `**/e2e/**`)      |
+| 3    | `test`                | surefire            | Execute `OrderManagementE2ETest`               |
+| 4    | `pre-integration-test`| docker-maven        | Build Docker image (`test-containers:1.0`)     |
+| 5    | `integration-test`    | failsafe            | Execute `OrderManagementPrebuiltImageE2ETest`  |
+
 ### Using Maven
 
 ```bash
-# Run all tests
+# Run complete build pipeline (all 5 steps)
+mvn clean verify
+
+# Run only unit tests (step 2)
+mvn test -Dtest=!**/e2e/**
+
+# Run E2E tests on source code (steps 2-3)
 mvn test
+
+# Build Docker image only (steps 1-4, skip image tests)
+mvn pre-integration-test
+
+# Run image tests only (requires image to exist)
+mvn failsafe:integration-test -Dit.test=OrderManagementPrebuiltImageE2ETest
 
 # Run specific test class
 mvn test -Dtest=OrderManagementE2ETest
@@ -216,8 +336,28 @@ mvn test -Dtest=OrderManagementE2ETest
 # Run with verbose output
 mvn test -X
 
-# Skip tests during build
+# Skip all tests during build
 mvn package -DskipTests
+```
+
+### Test Classes
+
+| Test Class                             | Phase              | Description                                    |
+|----------------------------------------|--------------------|------------------------------------------------|
+| `OrderManagementE2ETest`               | `test`             | E2E tests using services with Testcontainers   |
+| `OrderManagementPrebuiltImageE2ETest`  | `integration-test` | E2E tests on built Docker image                |
+
+### Docker Image Testing
+
+The `OrderManagementPrebuiltImageE2ETest` class tests the application as a Docker container:
+
+- Uses the image built by `docker-maven-plugin` (`test-containers:1.0`)
+- Configurable via system property: `-Dapp.image.name=your-image:tag`
+- Configurable via environment variable: `APP_DOCKER_IMAGE=your-image:tag`
+
+```bash
+# Test with custom image
+mvn failsafe:integration-test -Dapp.image.name=my-custom-image:latest
 ```
 
 ### Using IDE
@@ -236,6 +376,8 @@ Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: ~102s
 
 ## Test Cases
 
+### OrderManagementE2ETest (Source Code Tests)
+
 | Order | Test Name                                | Description                              |
 |-------|------------------------------------------|------------------------------------------|
 | 1     | `testOracleContainerIsRunning`           | Verify Oracle container startup          |
@@ -250,6 +392,17 @@ Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: ~102s
 | 10    | `testGetNonExistentOrderReturns404`      | Verify 404 for missing order             |
 | 11    | `testRepositoryFindAll`                  | Test repository findAll method           |
 | 12    | `testRepositoryFindById`                 | Test repository findById method          |
+
+### OrderManagementPrebuiltImageE2ETest (Docker Image Tests)
+
+These tests run against the built Docker image (`test-containers:1.0`):
+
+| Order | Test Name                                | Description                              |
+|-------|------------------------------------------|------------------------------------------|
+| 1     | `testContainersAreRunning`               | Verify all containers are running        |
+| 2     | `testApplicationHealthEndpoint`          | Test application HTTP health             |
+| 3     | `testCreateOrderViaContainerizedApp`     | Create order via containerized app       |
+| 4     | `testSearchOrdersViaContainerizedApp`    | Search orders in containerized app       |
 
 ---
 

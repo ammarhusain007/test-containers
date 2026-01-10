@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class OrderManagementE2ETest {
+class OrderManagementE2EWhiteBoxTest {
 
     private static final DockerImageName ELASTICSEARCH_IMAGE =
             DockerImageName.parse("docker.elastic.co/elasticsearch/elasticsearch:8.17.0");
