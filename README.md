@@ -2,6 +2,8 @@
 
 A comprehensive order management system built with Java 25 that demonstrates Change Data Capture (CDC) using Debezium, Oracle Database, and Elasticsearch integration.
 
+For E2E testing & test-containers setup, refer to the [test-containers README](./test-containers/README.md).
+
 ## Architecture Overview
 
 ```
