@@ -194,7 +194,7 @@ The following plugins are configured in `pom.xml` to support the test pipeline:
     <groupId>org.apache.maven.plugins</groupId>
     <artifactId>maven-surefire-plugin</artifactId>
     <version>3.5.2</version>
-    <!-- Runs unit tests and OrderManagementE2ETest in 'test' phase -->
+    <!-- Runs unit tests and OrderManagementE2EWhiteboxTest in 'test' phase -->
 </plugin>
 
 <!-- E2E Tests on Docker Image -->
@@ -202,7 +202,7 @@ The following plugins are configured in `pom.xml` to support the test pipeline:
     <groupId>org.apache.maven.plugins</groupId>
     <artifactId>maven-failsafe-plugin</artifactId>
     <version>3.5.2</version>
-    <!-- Runs OrderManagementPrebuiltImageE2ETest in 'integration-test' phase -->
+    <!-- Runs OrderManagementE2EBlackboxTest in 'integration-test' phase -->
 </plugin>
 
 <!-- Docker Image Build -->
@@ -224,7 +224,7 @@ The following plugins are configured in `pom.xml` to support the test pipeline:
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-class OrderManagementE2ETest {
+class OrderManagementE2EWhiteBoxTest {
     
     @Container
     static OracleContainer oracleContainer = new OracleContainer(...)
@@ -304,13 +304,13 @@ static ElasticsearchContainer elasticsearchContainer = new ElasticsearchContaine
 
 The project uses a 5-step Maven build pipeline:
 
-| Step | Maven Phase           | Plugin              | Description                                    |
-|------|-----------------------|---------------------|------------------------------------------------|
-| 1    | `compile`             | compiler            | Compile source code                            |
-| 2    | `test`                | surefire            | Execute unit tests (excludes `**/e2e/**`)      |
-| 3    | `test`                | surefire            | Execute `OrderManagementE2ETest`               |
-| 4    | `pre-integration-test`| docker-maven        | Build Docker image (`test-containers:1.0`)     |
-| 5    | `integration-test`    | failsafe            | Execute `OrderManagementPrebuiltImageE2ETest`  |
+| Step | Maven Phase           | Plugin              | Description                                |
+|------|-----------------------|---------------------|--------------------------------------------|
+| 1    | `compile`             | compiler            | Compile source code                        |
+| 2    | `test`                | surefire            | Execute unit tests (excludes `**/e2e/**`)  |
+| 3    | `test`                | surefire            | Execute `OrderManagementE2EWhiteBoxTest`   |
+| 4    | `pre-integration-test`| docker-maven        | Build Docker image (`test-containers:1.0`) |
+| 5    | `integration-test`    | failsafe            | Execute `OrderManagementE2EBlackboxTest`   |
 
 ### Using Maven
 
@@ -328,10 +328,10 @@ mvn test
 mvn pre-integration-test
 
 # Run image tests only (requires image to exist)
-mvn failsafe:integration-test -Dit.test=OrderManagementPrebuiltImageE2ETest
+mvn failsafe:integration-test -Dit.test=OrderManagementE2EBlackboxTest
 
 # Run specific test class
-mvn test -Dtest=OrderManagementE2ETest
+mvn test -Dtest=OrderManagementE2EWhiteBoxTest
 
 # Run with verbose output
 mvn test -X
@@ -342,14 +342,14 @@ mvn package -DskipTests
 
 ### Test Classes
 
-| Test Class                             | Phase              | Description                                    |
-|----------------------------------------|--------------------|------------------------------------------------|
-| `OrderManagementE2ETest`               | `test`             | E2E tests using services with Testcontainers   |
-| `OrderManagementPrebuiltImageE2ETest`  | `integration-test` | E2E tests on built Docker image                |
+| Test Class                       | Phase              | Description                                    |
+|----------------------------------|--------------------|------------------------------------------------|
+| `OrderManagementE2EWhiteBoxTest` | `test`             | E2E tests using services with Testcontainers   |
+| `OrderManagementE2EBlackboxTest` | `integration-test` | E2E tests on built Docker image                |
 
 ### Docker Image Testing
 
-The `OrderManagementPrebuiltImageE2ETest` class tests the application as a Docker container:
+The `OrderManagementE2EBlackboxTest` class tests the application as a Docker container:
 
 - Uses the image built by `docker-maven-plugin` (`test-containers:1.0`)
 - Configurable via system property: `-Dapp.image.name=your-image:tag`
@@ -362,7 +362,7 @@ mvn failsafe:integration-test -Dapp.image.name=my-custom-image:latest
 
 ### Using IDE
 
-1. **IntelliJ IDEA**: Right-click on test class → Run 'OrderManagementE2ETest'
+1. **IntelliJ IDEA**: Right-click on test class → Run 'OrderManagementE2EWhiteboxTest'
 2. **VS Code**: Use Test Explorer or click run button above test methods
 3. **Eclipse**: Right-click → Run As → JUnit Test
 
@@ -376,7 +376,7 @@ Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: ~102s
 
 ## Test Cases
 
-### OrderManagementE2ETest (Source Code Tests)
+### OrderManagementE2EWhiteBoxTest (Source Code Tests)
 
 | Order | Test Name                                | Description                              |
 |-------|------------------------------------------|------------------------------------------|
@@ -393,7 +393,7 @@ Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: ~102s
 | 11    | `testRepositoryFindAll`                  | Test repository findAll method           |
 | 12    | `testRepositoryFindById`                 | Test repository findById method          |
 
-### OrderManagementPrebuiltImageE2ETest (Docker Image Tests)
+### OrderManagementE2EBlackboxTest (Docker Image Tests)
 
 These tests run against the built Docker image (`test-containers:1.0`):
 

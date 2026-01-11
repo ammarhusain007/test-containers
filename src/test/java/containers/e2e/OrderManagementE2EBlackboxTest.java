@@ -72,6 +72,7 @@ class OrderManagementE2EBlackboxTest {
 
     @Container
     static OracleContainer oracleContainer = new OracleContainer(ORACLE_IMAGE)
+            .withCreateContainerCmdModifier(cmd -> cmd.withName("e2e-bb-oracle-db"))
             .withDatabaseName("testdb")
             .withUsername("testuser")
             .withPassword("testpass")
@@ -81,6 +82,7 @@ class OrderManagementE2EBlackboxTest {
 
     @Container
     static ElasticsearchContainer elasticsearchContainer = new ElasticsearchContainer(ELASTICSEARCH_IMAGE)
+            .withCreateContainerCmdModifier(cmd -> cmd.withName("e2e-bb-elasticsearch"))
             .withEnv("discovery.type", "single-node")
             .withEnv("xpack.security.enabled", "false")
             .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
@@ -91,6 +93,7 @@ class OrderManagementE2EBlackboxTest {
     // Application container - using pre-built image
     @Container
     static GenericContainer<?> applicationContainer = new GenericContainer<>(DockerImageName.parse(APP_IMAGE))
+            .withCreateContainerCmdModifier(cmd -> cmd.withName("e2e-bb-test-container-app"))
             .withExposedPorts(8080)
             .withNetwork(network)
             .withNetworkAliases("app")

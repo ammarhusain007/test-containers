@@ -57,6 +57,7 @@ class OrderManagementE2EWhiteBoxTest {
 
     @Container
     static OracleContainer oracleContainer = new OracleContainer(ORACLE_IMAGE)
+            .withCreateContainerCmdModifier(cmd -> cmd.withName("e2e-wb-oracle-db"))
             .withDatabaseName("testdb")
             .withUsername("testuser")
             .withPassword("testpass")
@@ -64,6 +65,7 @@ class OrderManagementE2EWhiteBoxTest {
 
     @Container
     static ElasticsearchContainer elasticsearchContainer = new ElasticsearchContainer(ELASTICSEARCH_IMAGE)
+            .withCreateContainerCmdModifier(cmd -> cmd.withName("e2e-wb-elasticsearch"))
             .withEnv("discovery.type", "single-node")
             .withEnv("xpack.security.enabled", "false")
             .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
