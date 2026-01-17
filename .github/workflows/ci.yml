@@ -6,6 +6,16 @@ on:
   pull_request:
     branches: [ main, master, develop ]
 
+# Cancel in-progress runs for the same branch/PR
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Docker images used by TestContainers - define versions centrally
+  ORACLE_IMAGE: gvenzl/oracle-free:23-slim-faststart
+  ELASTICSEARCH_IMAGE: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,6 +33,29 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      # Cache Docker images to avoid re-pulling large images (Oracle ~2.5GB, ES ~1.2GB)
+      - name: Cache Docker images
+        uses: actions/cache@v4
+        id: docker-cache
+        with:
+          path: ~/docker-images
+          key: docker-images-${{ env.ORACLE_IMAGE }}-${{ env.ELASTICSEARCH_IMAGE }}
+
+      - name: Load cached Docker images
+        if: steps.docker-cache.outputs.cache-hit == 'true'
+        run: |
+          docker load -i ~/docker-images/oracle.tar || true
+          docker load -i ~/docker-images/elasticsearch.tar || true
+
+      - name: Pull Docker images if not cached
+        if: steps.docker-cache.outputs.cache-hit != 'true'
+        run: |
+          docker pull ${{ env.ORACLE_IMAGE }}
+          docker pull ${{ env.ELASTICSEARCH_IMAGE }}
+          mkdir -p ~/docker-images
+          docker save ${{ env.ORACLE_IMAGE }} -o ~/docker-images/oracle.tar
+          docker save ${{ env.ELASTICSEARCH_IMAGE }} -o ~/docker-images/elasticsearch.tar
 
       - name: Build and run tests
         run: mvn clean verify --batch-mode --no-transfer-progress
