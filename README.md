@@ -221,3 +221,108 @@ src/main/java/containers/
 └── cdc/
     └── DebeziumCDCConsumer.java        # CDC event consumer
 ```
+
+## CI/CD with GitHub Actions
+
+The project includes a GitHub Actions workflow (`.github/workflows/ci.yml`) that automatically builds and tests the project on every push and pull request.
+
+### Workflow Overview
+
+The CI pipeline runs on **Ubuntu** (required for Docker/Testcontainers support) and executes the complete 5-step build pipeline:
+
+| Step | What Happens |
+|------|--------------|
+| 1 | Checkout code and set up JDK 25 |
+| 2 | Restore cached Maven dependencies |
+| 3 | Restore cached Docker images (Oracle, Elasticsearch) |
+| 4 | Run `mvn clean verify` (compile → unit tests → E2E tests → Docker build → image tests) |
+| 5 | Upload test reports as artifacts |
+
+### Triggers
+
+```yaml
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master, develop ]
+```
+
+### Docker Image Caching
+
+Testcontainers requires pulling large Docker images:
+- **Oracle** (`gvenzl/oracle-free:23-slim-faststart`): ~2.5 GB
+- **Elasticsearch** (`docker.elastic.co/elasticsearch/elasticsearch:8.17.0`): ~1.2 GB
+
+To avoid re-pulling these images on every build, the workflow caches them:
+
+```yaml
+- name: Cache Docker images
+  uses: actions/cache@v4
+  with:
+    path: ~/docker-images
+    key: docker-images-${{ env.ORACLE_IMAGE }}-${{ env.ELASTICSEARCH_IMAGE }}
+```
+
+**How it works:**
+1. **First run**: Images are pulled, saved as `.tar` files, and uploaded to GitHub's cache
+2. **Subsequent runs**: Images are loaded from cache, saving 2-3 minutes
+
+**⚠️ Important:** If you change the Docker image versions in your tests, update the `ORACLE_IMAGE` and `ELASTICSEARCH_IMAGE` environment variables in the workflow to invalidate the cache.
+
+### Build Optimizations
+
+The workflow includes several optimizations to reduce build time:
+
+| Optimization | Description | Time Saved |
+|--------------|-------------|------------|
+| **Maven dependency caching** | Caches `~/.m2/repository` between runs | ~1-2 min |
+| **Docker image caching** | Caches Oracle and Elasticsearch images | ~2-3 min |
+| **Concurrency control** | Cancels in-progress runs when new commits are pushed | ~0-5 min |
+
+### Concurrency Control
+
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+```
+
+When you push multiple commits quickly, older running builds are automatically cancelled to save resources.
+
+### Test Reports
+
+Test reports from Surefire and Failsafe are uploaded as artifacts and retained for 7 days:
+
+```yaml
+- name: Upload test reports
+  uses: actions/upload-artifact@v4
+  if: always()  # Upload even if tests fail
+  with:
+    name: test-reports
+    path: |
+      target/surefire-reports/
+      target/failsafe-reports/
+    retention-days: 7
+```
+
+### Running CI Locally
+
+To simulate the CI build locally:
+
+```bash
+# Full build with all tests (same as CI)
+mvn clean verify --batch-mode --no-transfer-progress
+```
+
+### Updating Cached Docker Images
+
+When you update the Docker image versions in your test code, update the workflow's environment variables:
+
+```yaml
+env:
+  ORACLE_IMAGE: gvenzl/oracle-free:23-slim-faststart      # Update this
+  ELASTICSEARCH_IMAGE: docker.elastic.co/elasticsearch/elasticsearch:8.17.0  # Update this
+```
+
+The cache key includes these versions, so changing them automatically invalidates the old cache.
