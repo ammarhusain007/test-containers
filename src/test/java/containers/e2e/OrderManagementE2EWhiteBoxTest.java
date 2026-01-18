@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.testcontainers.elasticsearch.ElasticsearchContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.oracle.OracleContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -55,20 +54,20 @@ class OrderManagementE2EWhiteBoxTest {
     private static final DockerImageName ORACLE_IMAGE =
             DockerImageName.parse("gvenzl/oracle-free:23-slim-faststart");
 
-    @Container
+    // NOTE: Do NOT use @Container annotation when using withReuse(true)
+    // The @Container annotation manages lifecycle and will stop containers after tests
     static OracleContainer oracleContainer = new OracleContainer(ORACLE_IMAGE)
-            .withCreateContainerCmdModifier(cmd -> cmd.withName("e2e-wb-oracle-db"))
             .withDatabaseName("testdb")
             .withUsername("testuser")
             .withPassword("testpass")
+            .withReuse(true)
             .withStartupTimeout(Duration.ofMinutes(5));
 
-    @Container
     static ElasticsearchContainer elasticsearchContainer = new ElasticsearchContainer(ELASTICSEARCH_IMAGE)
-            .withCreateContainerCmdModifier(cmd -> cmd.withName("e2e-wb-elasticsearch"))
             .withEnv("discovery.type", "single-node")
             .withEnv("xpack.security.enabled", "false")
             .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
+            .withReuse(true)
             .withStartupTimeout(Duration.ofMinutes(3));
 
     private DataSource dataSource;
@@ -83,6 +82,10 @@ class OrderManagementE2EWhiteBoxTest {
 
     @BeforeAll
     void setUp() throws Exception {
+
+        // Start containers manually (required when not using @Container annotation)
+        oracleContainer.start();
+        elasticsearchContainer.start();
 
         // Setup Oracle DataSource
         dataSource = createDataSource();
